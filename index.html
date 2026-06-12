@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>睡眠の質 ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<main class="max-w-4xl mx-auto p-4 md:p-6">
+  <header class="mb-4">
+    <h1 class="text-2xl md:text-3xl font-bold">睡眠の質 ログ</h1>
+    <p class="text-sm text-slate-600 mt-1">就寝・起床時刻と熟睡度（1-5）、中途覚醒回数を記録し、30 日推移と週次集計、質ヒートマップで可視化します。</p>
+  </header>
+
+  <section role="note" aria-label="医学的免責事項" class="bg-amber-50 border border-amber-300 text-amber-900 rounded p-3 text-sm mb-4">
+    <strong>注意：</strong>本アプリは医学的助言ではありません。記録は自己評価のみで、医学的診断には用いません。不眠症（ICD-10 G47.0）が疑われる症状（入眠困難・中途覚醒の継続・日中の機能障害など）が続く場合や、いびき・無呼吸・過度な日中の眠気がある場合は、医療機関の受診をご検討ください。
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4" aria-label="睡眠入力">
+    <h2 class="text-lg font-bold mb-2">睡眠記録</h2>
+    <div class="grid grid-cols-2 md:grid-cols-12 gap-2 items-end">
+      <div class="md:col-span-3">
+        <label for="dateInput" class="text-xs text-slate-600 block">起床日（基準日）</label>
+        <input id="dateInput" type="date" class="border rounded p-2 w-full" />
+      </div>
+      <div class="md:col-span-2">
+        <label for="bedInput" class="text-xs text-slate-600 block">就寝時刻</label>
+        <input id="bedInput" type="time" class="border rounded p-2 w-full" />
+      </div>
+      <div class="md:col-span-2">
+        <label for="wakeInput" class="text-xs text-slate-600 block">起床時刻</label>
+        <input id="wakeInput" type="time" class="border rounded p-2 w-full" />
+      </div>
+      <div class="md:col-span-2">
+        <label for="qualityInput" class="text-xs text-slate-600 block">熟睡度 1-5</label>
+        <select id="qualityInput" class="border rounded p-2 w-full">
+          <option value="1">1 (悪い)</option>
+          <option value="2">2</option>
+          <option value="3" selected>3 (普通)</option>
+          <option value="4">4</option>
+          <option value="5">5 (とても良い)</option>
+        </select>
+      </div>
+      <div class="md:col-span-2">
+        <label for="wakeCntInput" class="text-xs text-slate-600 block">中途覚醒回数</label>
+        <input id="wakeCntInput" type="number" min="0" max="20" step="1" value="0" class="border rounded p-2 w-full" />
+      </div>
+      <div class="md:col-span-1">
+        <button id="addBtn" class="bg-emerald-600 text-white px-3 py-2 rounded hover:bg-emerald-700 w-full">追加</button>
+      </div>
+      <div class="col-span-2 md:col-span-12">
+        <label for="memoInput" class="text-xs text-slate-600 block">メモ（任意）</label>
+        <input id="memoInput" type="text" maxlength="120" class="border rounded p-2 w-full" placeholder="例: カフェイン控えた / 運動した / 寝室が暑かった" />
+      </div>
+    </div>
+    <p class="text-xs text-slate-500 mt-2">※ 就寝時刻が起床時刻より遅い場合、就寝は前日とみなして所要時間を計算します。</p>
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4" aria-label="平均統計">
+    <h2 class="text-lg font-bold mb-2">統計</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+      <div class="p-3 rounded bg-slate-100"><div class="text-slate-500 text-xs">平均睡眠時間(30日)</div><div class="text-xl font-bold" id="avgDur">— h</div></div>
+      <div class="p-3 rounded bg-slate-100"><div class="text-slate-500 text-xs">平均熟睡度(30日)</div><div class="text-xl font-bold" id="avgQ">—</div></div>
+      <div class="p-3 rounded bg-slate-100"><div class="text-slate-500 text-xs">平均中途覚醒(30日)</div><div class="text-xl font-bold" id="avgWake">—</div></div>
+      <div class="p-3 rounded bg-slate-100"><div class="text-slate-500 text-xs">記録日数(30日)</div><div class="text-xl font-bold" id="recDays">0/30</div></div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4" aria-label="30日折れ線（2軸）">
+    <h2 class="text-lg font-bold mb-2">30日推移（睡眠時間 / 質）</h2>
+    <canvas id="chart" width="800" height="300" class="w-full border rounded bg-white" aria-label="睡眠時間と熟睡度の2軸折れ線"></canvas>
+    <div class="text-xs text-slate-500 mt-2">
+      <span class="inline-block w-3 h-3 bg-indigo-500 align-middle mr-1"></span>睡眠時間 (h)
+      <span class="inline-block w-3 h-3 bg-emerald-500 align-middle ml-3 mr-1"></span>熟睡度 (1-5)
+    </div>
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4" aria-label="週次集計">
+    <h2 class="text-lg font-bold mb-2">週次集計（直近 6 週）</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left text-slate-500 border-b">
+            <th class="py-1 pr-2">週(月曜開始)</th><th class="pr-2">記録日</th><th class="pr-2">平均時間(h)</th><th class="pr-2">平均質</th><th class="pr-2">平均中途覚醒</th>
+          </tr>
+        </thead>
+        <tbody id="weeklyBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4" aria-label="質ヒートマップ">
+    <h2 class="text-lg font-bold mb-2">質ヒートマップ（30日）</h2>
+    <div id="heatGrid" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 gap-1" aria-label="日別熟睡度ヒートマップ"></div>
+    <div class="text-xs text-slate-500 mt-2">
+      色: <span class="inline-block w-3 h-3 bg-rose-300 align-middle mr-1"></span>1
+      <span class="inline-block w-3 h-3 bg-rose-200 align-middle ml-2 mr-1"></span>2
+      <span class="inline-block w-3 h-3 bg-amber-200 align-middle ml-2 mr-1"></span>3
+      <span class="inline-block w-3 h-3 bg-emerald-300 align-middle ml-2 mr-1"></span>4
+      <span class="inline-block w-3 h-3 bg-emerald-500 align-middle ml-2 mr-1"></span>5
+      <span class="inline-block w-3 h-3 bg-slate-100 border align-middle ml-2 mr-1"></span>未記録
+    </div>
+  </section>
+
+  <section class="bg-white rounded shadow p-4 mb-4 flex flex-wrap gap-2" aria-label="操作">
+    <button id="exportCsv" class="bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700">CSV エクスポート</button>
+    <button id="clearAll" class="bg-rose-600 text-white px-4 py-2 rounded hover:bg-rose-700">全削除</button>
+    <span class="text-xs text-slate-500 ml-auto self-center">最大 180 日分の履歴を保存します</span>
+  </section>
+
+  <footer class="text-xs text-slate-500 mt-6">
+    本アプリは医学的助言ではありません。自己評価の記録ツールであり、医学的診断には用いません。不眠症（ICD-10 G47.0）疑い時や、いびき・無呼吸・過度の眠気がある場合は医療機関の受診をご検討ください。
+  </footer>
+</main>
+
+<script>
+(function(){
+  const PREFIX = 'sleep-log-v1:';
+  const KEY_DATA = PREFIX + 'entries';
+
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function todayISO(d){ d = d || new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function addDays(iso, n){ const d = new Date(iso+'T00:00:00'); d.setDate(d.getDate()+n); return todayISO(d); }
+
+  function load(){
+    try { return JSON.parse(localStorage.getItem(KEY_DATA) || '[]'); } catch(e){ return []; }
+  }
+  function save(arr){
+    const cutoff = addDays(todayISO(), -180);
+    const out = arr.filter(e => e.date >= cutoff);
+    // dedupe: keep latest per date
+    const byDate = {};
+    out.forEach(e => { byDate[e.date] = e; });
+    localStorage.setItem(KEY_DATA, JSON.stringify(Object.values(byDate)));
+  }
+
+  function durationHours(bed, wake){
+    // bed/wake "HH:MM". If bed >= wake, bed is previous day.
+    const [bh, bm] = bed.split(':').map(Number);
+    const [wh, wm] = wake.split(':').map(Number);
+    let bMin = bh*60 + bm, wMin = wh*60 + wm;
+    if(bMin >= wMin) bMin -= 24*60;
+    return (wMin - bMin) / 60;
+  }
+
+  function last30Dates(){
+    const arr = []; const today = todayISO();
+    for(let i=29;i>=0;i--) arr.push(addDays(today, -i));
+    return arr;
+  }
+
+  function avg(arr){ if(!arr.length) return null; return arr.reduce((a,b)=>a+b,0)/arr.length; }
+
+  function getMap(){
+    const m = {};
+    load().forEach(e => { m[e.date] = e; });
+    return m;
+  }
+
+  function renderStats(){
+    const map = getMap();
+    const dates = last30Dates();
+    const within = dates.map(d => map[d]).filter(Boolean);
+    const aD = avg(within.map(e => e.dur));
+    const aQ = avg(within.map(e => e.q));
+    const aW = avg(within.map(e => e.wakeCnt));
+    document.getElementById('avgDur').textContent = aD !== null ? (aD.toFixed(1) + ' h') : '— h';
+    document.getElementById('avgQ').textContent = aQ !== null ? aQ.toFixed(2) : '—';
+    document.getElementById('avgWake').textContent = aW !== null ? aW.toFixed(1) : '—';
+    document.getElementById('recDays').textContent = within.length + '/30';
+  }
+
+  function renderChart(){
+    const cvs = document.getElementById('chart');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    ctx.clearRect(0,0,W,H);
+    const dates = last30Dates();
+    const map = getMap();
+    const durs = dates.map(d => map[d]? map[d].dur : null);
+    const qs = dates.map(d => map[d]? map[d].q : null);
+
+    const padL=44, padR=44, padT=16, padB=28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    // axis
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT); ctx.lineTo(padL, padT+plotH); ctx.lineTo(padL+plotW, padT+plotH);
+    ctx.stroke();
+    // y-left (hours 0-12)
+    const maxH = 12;
+    ctx.fillStyle = '#475569'; ctx.font = '10px sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for(let i=0;i<=6;i++){
+      const y = padT + plotH * (1 - i/6);
+      const v = (maxH * i/6).toFixed(0);
+      ctx.fillText(v+'h', padL-4, y);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL+plotW, y); ctx.stroke();
+    }
+    // y-right (quality 1-5)
+    ctx.textAlign = 'left';
+    for(let i=1;i<=5;i++){
+      const y = padT + plotH * (1 - (i-1)/4);
+      ctx.fillStyle = '#10b981';
+      ctx.fillText(String(i), padL+plotW+4, y);
+    }
+    // 7h reference
+    const refY = padT + plotH * (1 - 7/maxH);
+    ctx.strokeStyle = '#a5b4fc';
+    ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(padL, refY); ctx.lineTo(padL+plotW, refY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#6366f1';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('7h 目安', padL+4, refY-6);
+
+    function plotLine(vals, color, scale){
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      let started = false;
+      vals.forEach((v,i)=>{
+        if(v === null){ started=false; return; }
+        const x = padL + plotW * (i/(vals.length-1));
+        const y = padT + plotH * (1 - scale(v));
+        if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
+      });
+      ctx.stroke();
+      vals.forEach((v,i)=>{
+        if(v === null) return;
+        const x = padL + plotW * (i/(vals.length-1));
+        const y = padT + plotH * (1 - scale(v));
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+      });
+    }
+    plotLine(durs, '#6366f1', v => Math.min(1, v/maxH));
+    plotLine(qs, '#10b981', v => (v-1)/4);
+
+    ctx.fillStyle = '#475569';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    dates.forEach((d,i)=>{
+      if(i%5!==0 && i!==dates.length-1) return;
+      const x = padL + plotW * (i/(dates.length-1));
+      ctx.fillText(d.slice(5), x, padT+plotH+4);
+    });
+  }
+
+  function renderHeat(){
+    const grid = document.getElementById('heatGrid');
+    grid.innerHTML = '';
+    const map = getMap();
+    last30Dates().forEach(d => {
+      const cell = document.createElement('div');
+      const e = map[d];
+      let cls = 'bg-slate-100 text-slate-400 border';
+      if(e){
+        const q = e.q;
+        if(q === 1) cls = 'bg-rose-300 text-rose-900';
+        else if(q === 2) cls = 'bg-rose-200 text-rose-900';
+        else if(q === 3) cls = 'bg-amber-200 text-amber-900';
+        else if(q === 4) cls = 'bg-emerald-300 text-emerald-900';
+        else if(q === 5) cls = 'bg-emerald-500 text-white';
+      }
+      cell.className = 'rounded p-1 text-center ' + cls;
+      cell.innerHTML = '<div class="text-[10px] leading-tight">'+d.slice(5)+'</div>'
+        + '<div class="text-xs font-bold">'+(e? e.q : '–')+'</div>';
+      cell.title = e ? (d+' 質'+e.q+' / '+e.dur.toFixed(1)+'h') : (d+' 未記録');
+      grid.appendChild(cell);
+    });
+  }
+
+  function weekStart(iso){
+    const d = new Date(iso+'T00:00:00');
+    const day = (d.getDay()+6) % 7; // monday=0
+    d.setDate(d.getDate() - day);
+    return todayISO(d);
+  }
+
+  function renderWeekly(){
+    const tbody = document.getElementById('weeklyBody');
+    tbody.innerHTML = '';
+    const entries = load();
+    const buckets = {};
+    entries.forEach(e => {
+      const w = weekStart(e.date);
+      if(!buckets[w]) buckets[w] = [];
+      buckets[w].push(e);
+    });
+    const weeks = Object.keys(buckets).sort().slice(-6).reverse();
+    if(weeks.length === 0){
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td colspan="5" class="py-2 text-slate-400">記録はありません。</td>';
+      tbody.appendChild(tr);
+      return;
+    }
+    weeks.forEach(w => {
+      const arr = buckets[w];
+      const aD = avg(arr.map(e=>e.dur));
+      const aQ = avg(arr.map(e=>e.q));
+      const aW = avg(arr.map(e=>e.wakeCnt));
+      const tr = document.createElement('tr');
+      tr.className = 'border-b';
+      tr.innerHTML = '<td class="py-1 pr-2">'+w+'〜</td>'
+        + '<td class="pr-2">'+arr.length+'日</td>'
+        + '<td class="pr-2">'+aD.toFixed(1)+'</td>'
+        + '<td class="pr-2">'+aQ.toFixed(2)+'</td>'
+        + '<td class="pr-2">'+aW.toFixed(1)+'</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderAll(){
+    renderStats();
+    renderChart();
+    renderHeat();
+    renderWeekly();
+  }
+
+  function addEntry(){
+    const date = document.getElementById('dateInput').value || todayISO();
+    const bed = document.getElementById('bedInput').value;
+    const wake = document.getElementById('wakeInput').value;
+    const q = parseInt(document.getElementById('qualityInput').value);
+    const wakeCnt = parseInt(document.getElementById('wakeCntInput').value) || 0;
+    const memo = document.getElementById('memoInput').value.trim();
+    if(!bed || !wake){ alert('就寝時刻と起床時刻を入力してください'); return; }
+    const dur = durationHours(bed, wake);
+    if(dur <= 0 || dur > 16){
+      if(!confirm('睡眠時間が ' + dur.toFixed(1) + 'h と異常値です。記録しますか？')) return;
+    }
+    const all = load();
+    const idx = all.findIndex(e => e.date === date);
+    const rec = { date, bed, wake, q, wakeCnt, memo, dur: Math.round(dur*100)/100 };
+    if(idx >= 0) all[idx] = rec; else all.push(rec);
+    save(all);
+    document.getElementById('memoInput').value = '';
+    renderAll();
+  }
+
+  function exportCsv(){
+    const all = load().sort((a,b)=> a.date.localeCompare(b.date));
+    const rows = [['date','bedtime','wake_time','duration_h','quality_1_5','wake_count','memo']];
+    all.forEach(e=>{
+      const memo = '"'+(e.memo||'').replace(/"/g,'""')+'"';
+      rows.push([e.date, e.bed, e.wake, e.dur, e.q, e.wakeCnt, memo]);
+    });
+    const csv = rows.map(r=>r.join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'sleep-'+todayISO()+'.csv'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  }
+
+  function clearAll(){
+    if(!confirm('全ての睡眠履歴を削除しますか？')) return;
+    localStorage.removeItem(KEY_DATA);
+    renderAll();
+  }
+
+  document.getElementById('addBtn').addEventListener('click', addEntry);
+  document.getElementById('exportCsv').addEventListener('click', exportCsv);
+  document.getElementById('clearAll').addEventListener('click', clearAll);
+
+  document.getElementById('dateInput').value = todayISO();
+  document.getElementById('bedInput').value = '23:30';
+  document.getElementById('wakeInput').value = '07:00';
+  renderAll();
+})();
+</script>
+</body>
+</html>
